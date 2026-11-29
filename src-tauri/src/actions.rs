@@ -119,6 +119,7 @@ pub fn apply(data: &mut Data, action: Action, now: Timestamp) -> CommandResult<(
                 .retain(|g| !completed_goals.contains(g));
             data.retain_active_priorities();
             let mut session = data.active.take().ok_or("Текущая сессия отсутствует.")?;
+            data.focus_reminder_hour = None;
             session.pause(now);
             session.note = note.trim().into();
             session.finished = Some(now);

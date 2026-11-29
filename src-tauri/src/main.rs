@@ -13,6 +13,7 @@ mod updates;
 mod work_history;
 
 use actions::Action;
+use image::{Pixel, Rgba, RgbaImage};
 use model::{ActivitySummary, Data, Game, GameSession, Session, Settings, Statistics, Timestamp};
 use serde::Serialize;
 use std::{
@@ -24,6 +25,7 @@ use std::{
     time::Duration,
 };
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, State, WindowEvent,
@@ -33,6 +35,7 @@ use tauri_plugin_notification::NotificationExt;
 
 type CommandResult<T> = Result<T, String>;
 const DEV_IDENTIFIER: &str = "app.afterwork.desktop.dev";
+const TRAY_ID: &str = "afterwork";
 
 struct Engine {
     data: Data,
@@ -143,6 +146,41 @@ impl Engine {
         let mut next = self.data.metadata();
         change(&mut next)?;
         self.commit(next, None, &[])
+    }
+
+    fn timer_state(&self) -> Option<bool> {
+        self.data
+            .active
+            .as_ref()
+            .map(|session| session.running.is_some())
+    }
+
+    fn take_reminders(&mut self, now: Timestamp, daily_slot: Option<Timestamp>) -> (bool, bool) {
+        if self.isolated || !self.data.settings.notifications {
+            return (false, false);
+        }
+        let daily = daily_slot.filter(|&slot| Some(slot) > self.data.reminder);
+        let focus = self
+            .data
+            .active
+            .as_ref()
+            .filter(|session| session.running.is_some())
+            .map(|session| session.elapsed(now) / 3600)
+            .filter(|&hour| hour >= 2 && Some(hour) > self.data.focus_reminder_hour);
+        if daily.is_none() && focus.is_none() {
+            return (false, false);
+        }
+        if self
+            .update(|data| {
+                data.reminder = daily.or(data.reminder);
+                data.focus_reminder_hour = focus.or(data.focus_reminder_hour);
+                Ok(())
+            })
+            .is_err()
+        {
+            return (false, false);
+        }
+        (daily.is_some(), focus.is_some())
     }
 
     fn change_action(&mut self, action: Action, now: Timestamp) -> CommandResult<()> {
@@ -518,6 +556,7 @@ async fn apply(app: AppHandle, action: Action) -> CommandResult<()> {
 fn apply_action(app: &AppHandle, action: Action) -> CommandResult<()> {
     let state = app.state::<Mutex<Engine>>();
     let mut engine = state.lock().map_err(storage_error)?;
+    let previous_timer = engine.timer_state();
     let now = model::now();
     if let Action::AddGame { path, .. } = action {
         let (target, icon) = game_icons::manual_target(Path::new(&path))?;
@@ -546,14 +585,77 @@ fn apply_action(app: &AppHandle, action: Action) -> CommandResult<()> {
     engine.close_untracked_games(now);
     engine.sync_locks(now, true);
     engine.refresh_achievements(now);
-    let timer = engine
-        .data
-        .active
-        .as_ref()
-        .map(|session| session.running.is_some());
+    let timer_changed = engine.timer_state() != previous_timer;
     drop(engine);
-    update_tray_timer(&app.state::<MenuItem<tauri::Wry>>(), timer);
+    if timer_changed {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let timer = handle
+                .state::<Mutex<Engine>>()
+                .lock()
+                .ok()
+                .map(|engine| engine.timer_state());
+            if let Some(timer) = timer {
+                update_timer_indicators(&handle, timer);
+            }
+        });
+    }
     Ok(())
+}
+
+struct TimerIcons {
+    tray_running: Image<'static>,
+    taskbar_dot: Image<'static>,
+}
+
+impl TimerIcons {
+    fn new(base: &Image<'_>) -> Self {
+        let (width, height) = (base.width(), base.height());
+        let mut tray =
+            RgbaImage::from_raw(width, height, base.rgba().to_vec()).expect("bundled icon");
+        draw_status_dot(
+            &mut tray,
+            (width as f32 * 0.78, height as f32 * 0.78),
+            width.min(height) as f32 * 0.20,
+        );
+        let mut taskbar = RgbaImage::new(16, 16);
+        draw_status_dot(&mut taskbar, (8.0, 8.0), 6.5);
+        Self {
+            tray_running: Image::new_owned(tray.into_raw(), width, height),
+            taskbar_dot: Image::new_owned(taskbar.into_raw(), 16, 16),
+        }
+    }
+}
+
+fn draw_status_dot(icon: &mut RgbaImage, (cx, cy): (f32, f32), radius: f32) {
+    for (x, y, pixel) in icon.enumerate_pixels_mut() {
+        let distance = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy);
+        let alpha = |edge: f32| ((edge - distance + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
+        pixel.blend(&Rgba([32, 21, 35, alpha(radius)]));
+        pixel.blend(&Rgba([255, 65, 82, alpha(radius * 0.75)]));
+    }
+}
+
+fn update_timer_indicators(app: &AppHandle, timer: Option<bool>) {
+    update_tray_timer(&app.state::<MenuItem<tauri::Wry>>(), timer);
+    let running = timer == Some(true);
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let icon = if running {
+            app.state::<TimerIcons>().tray_running.clone()
+        } else {
+            app.default_window_icon().expect("bundled icon").clone()
+        };
+        let _ = tray.set_icon(Some(icon));
+        let _ = tray.set_tooltip(Some(if running {
+            "Afterwork — идёт фокус-сессия"
+        } else {
+            "Afterwork"
+        }));
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let dot = running.then(|| app.state::<TimerIcons>().taskbar_dot.clone());
+        let _ = window.set_overlay_icon(dot);
+    }
 }
 
 fn update_tray_timer(item: &MenuItem<tauri::Wry>, timer: Option<bool>) {
@@ -597,7 +699,7 @@ fn show(app: &AppHandle) {
 fn worker(app: AppHandle) {
     loop {
         let now = model::now();
-        let notify = {
+        let (daily, focus) = {
             let state = app.state::<Mutex<Engine>>();
             let Ok(mut engine) = state.lock() else { return };
             let day = engine.work.status(&engine.data, now);
@@ -605,25 +707,20 @@ fn worker(app: AppHandle) {
             if now >= engine.achievements_due || now < engine.achievements_due - 5 {
                 engine.refresh_achievements(now);
             }
-            let slot = day.reminder_slot(now);
-            !engine.isolated
-                && engine.data.settings.notifications
-                && slot.is_some()
-                && slot > engine.data.reminder
-                && engine
-                    .update(|data| {
-                        data.reminder = slot;
-                        Ok(())
-                    })
-                    .is_ok()
+            engine.take_reminders(now, day.reminder_slot(now))
         };
-        if notify {
-            let _ = app
-                .notification()
-                .builder()
-                .title("Afterwork")
-                .body("Пора улучшить жизнь :3")
-                .show();
+        for (due, body) in [
+            (daily, "Пора улучшить жизнь :3"),
+            (focus, "Так держать! Работа продолжается!"),
+        ] {
+            if due {
+                let _ = app
+                    .notification()
+                    .builder()
+                    .title("Afterwork")
+                    .body(body)
+                    .show();
+            }
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -647,24 +744,21 @@ fn main() {
             let mut engine = Engine::load(directory).map_err(std::io::Error::other)?;
             engine.isolated = isolated;
             engine.sync_locks(model::now(), true);
-            let timer_state = engine
-                .data
-                .active
-                .as_ref()
-                .map(|session| session.running.is_some());
+            let timer_state = engine.timer_state();
             app.manage(Mutex::new(engine));
             app.manage(updates::Updates::new(app.handle(), isolated));
             let open = MenuItem::with_id(app, "open", "Открыть Afterwork", true, None::<&str>)?;
             let timer =
                 MenuItem::with_id(app, "timer", "Нет активной сессии", false, None::<&str>)?;
-            update_tray_timer(&timer, timer_state);
             let separator = PredefinedMenuItem::separator(app)?;
             let quit = MenuItem::with_id(app, "quit", "Выйти из Afterwork", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &timer, &separator, &quit])?;
             app.manage(timer);
-            TrayIconBuilder::new()
+            let icon = app.default_window_icon().expect("bundled icon").clone();
+            app.manage(TimerIcons::new(&icon));
+            TrayIconBuilder::with_id(TRAY_ID)
                 .tooltip("Afterwork")
-                .icon(app.default_window_icon().expect("bundled icon").clone())
+                .icon(icon)
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -704,6 +798,7 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            update_timer_indicators(app.handle(), timer_state);
             let handle = app.handle().clone();
             std::thread::spawn(move || worker(handle));
             if !isolated {
@@ -718,11 +813,24 @@ fn main() {
             updates::start_check(app.handle());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            WindowEvent::Focused(true) if window.label() == "main" => {
+                let running = window.try_state::<Mutex<Engine>>().is_some_and(|state| {
+                    state
+                        .lock()
+                        .is_ok_and(|engine| engine.timer_state() == Some(true))
+                });
+                if running {
+                    if let Some(icons) = window.try_state::<TimerIcons>() {
+                        let _ = window.set_overlay_icon(Some(icons.taskbar_dot.clone()));
+                    }
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             snapshot,
@@ -816,6 +924,91 @@ mod tests {
         assert_eq!(totals.activities[&7], 260);
         assert_eq!(totals.days[&date.pred_opt().unwrap()], 60);
         assert_eq!(totals.days[&date], 120);
+    }
+
+    #[test]
+    fn focus_reminders_follow_worked_hours_and_survive_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("afterwork.json"),
+            include_str!("../../fixtures/legacy-afterwork.json"),
+        )
+        .unwrap();
+        let hour = 3600;
+        let start = 1_800_000_000;
+        let mut engine = Engine::load(dir.path().to_owned()).unwrap();
+        assert!(!engine.data.settings.notifications);
+        engine
+            .update(|data| {
+                data.settings.notifications = true;
+                Ok(())
+            })
+            .unwrap();
+        engine
+            .change_action(Action::Start { activity: 7 }, start)
+            .unwrap();
+        assert_eq!(engine.timer_state(), Some(true));
+        assert_eq!(engine.take_reminders(start + hour, None), (false, false));
+        engine
+            .change_action(Action::ToggleTimer, start + hour)
+            .unwrap();
+        assert_eq!(engine.timer_state(), Some(false));
+        assert_eq!(
+            engine.take_reminders(start + 2 * hour, None),
+            (false, false)
+        );
+        let resumed = start + 2 * hour;
+        engine.change_action(Action::Resume, resumed).unwrap();
+        assert_eq!(engine.timer_state(), Some(true));
+        let second_hour = resumed + hour;
+        assert_eq!(engine.take_reminders(second_hour - 1, None), (false, false));
+        assert_eq!(engine.take_reminders(second_hour, Some(1)), (true, true));
+        drop(engine);
+
+        let mut engine = Engine::load(dir.path().to_owned()).unwrap();
+        assert_eq!(engine.timer_state(), Some(true));
+        assert_eq!(
+            engine.take_reminders(second_hour + 1, Some(1)),
+            (false, false)
+        );
+        assert_eq!(
+            engine.take_reminders(second_hour + hour, None),
+            (false, true)
+        );
+        let after_sleep = second_hour + 4 * hour;
+        assert_eq!(engine.take_reminders(after_sleep, None), (false, true));
+        assert_eq!(engine.take_reminders(after_sleep + 1, None), (false, false));
+        engine
+            .change_action(
+                Action::Finish {
+                    note: String::new(),
+                    completed_goals: Vec::new(),
+                },
+                after_sleep + 1,
+            )
+            .unwrap();
+        assert_eq!(engine.timer_state(), None);
+        let next = after_sleep + 2;
+        engine
+            .change_action(Action::Start { activity: 7 }, next)
+            .unwrap();
+        engine.isolated = true;
+        assert_eq!(engine.take_reminders(next + 2 * hour, None), (false, false));
+        engine.isolated = false;
+        engine
+            .update(|data| {
+                data.settings.notifications = false;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(engine.take_reminders(next + 2 * hour, None), (false, false));
+        engine
+            .update(|data| {
+                data.settings.notifications = true;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(engine.take_reminders(next + 2 * hour, None), (false, true));
     }
 
     #[test]

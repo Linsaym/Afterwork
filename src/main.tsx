@@ -398,7 +398,7 @@ function Preferences({ initial, save, busy, reportError, updates }: { initial: S
       </section>
       <section className="panel list-panel">
         <div className="card-heading"><span className="card-icon"><Bell size={19} /></span><div><h2>В фоне</h2><p>Уведомления и вход в Windows</p></div></div>
-        <div className="setting-row"><div><b>Ежечасное напоминание</b><p>«Пора улучшить жизнь :3» до выполнения второго этапа.</p></div><Toggle label="Ежечасное напоминание" value={notifications} change={() => setNotifications(!notifications)} /></div>
+        <div className="setting-row"><div><b>Ежечасные напоминания</b><p>О дневной цели и о фокус-сессии, когда таймер наберёт 2 часа.</p></div><Toggle label="Ежечасные напоминания" value={notifications} change={() => setNotifications(!notifications)} /></div>
         <div className="setting-row"><div><b>Автозапуск с Windows</b><p>Открывать Afterwork в трее при входе в систему.</p></div><Toggle label="Автозапуск с Windows" value={!!autostart} disabled={changing || autostart === null} change={() => void toggle()} /></div>
       </section>
       <section className="panel list-panel">

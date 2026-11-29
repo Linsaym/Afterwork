@@ -252,6 +252,8 @@ pub struct Data {
     pub active: Option<Session>,
     pub history: Vec<Session>,
     pub reminder: Option<Timestamp>,
+    #[serde(default)]
+    pub focus_reminder_hour: Option<i64>,
     pub next_id: u64,
 }
 
@@ -292,6 +294,7 @@ impl Default for Data {
             active: None,
             history: Vec::new(),
             reminder: None,
+            focus_reminder_hour: None,
             next_id: 4,
         }
     }
@@ -312,6 +315,7 @@ impl Data {
             active: self.active.clone(),
             history: Vec::new(),
             reminder: self.reminder,
+            focus_reminder_hour: self.focus_reminder_hour,
             next_id: self.next_id,
         }
     }
