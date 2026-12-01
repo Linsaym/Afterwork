@@ -392,6 +392,14 @@ fn engine_game(path: &Path) -> Option<String> {
     unity.then(|| stem.to_owned())
 }
 
+fn red_dead_redemption_2(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("RDR2.exe"))
+        && path.parent().is_some_and(|folder| {
+            folder.join("common_0.rpf").is_file() && folder.join("data_0.rpf").is_file()
+        })
+}
+
 fn title_key(title: &str) -> String {
     title
         .chars()
@@ -478,17 +486,20 @@ impl Catalog {
             return Err("файл не подходит под признаки игрового .exe");
         }
         let engine = engine_game(path);
+        let rdr2 = red_dead_redemption_2(path);
         if let Some(item) = self.installed.iter().find(|item| under(path, &item.root)) {
             let explicit = item
                 .relative
                 .as_ref()
                 .is_some_and(|relative| path_key(&item.root.join(relative)) == path_key(path));
-            if explicit || engine.is_some() || (foreground && item.source != "Riot Games") {
+            if explicit || engine.is_some() || rdr2 || (foreground && item.source != "Riot Games") {
                 return Ok(item.game(path.to_owned()));
             }
             return Err("каталог совпал, но запуск игры не подтверждён");
         }
-        let name = engine.ok_or("нет совпадения с каталогом или признаками игрового движка")?;
+        let name = engine
+            .or_else(|| rdr2.then(|| "Red Dead Redemption 2".to_owned()))
+            .ok_or("нет совпадения с каталогом или признаками установки игры")?;
         Ok(DetectedGame {
             id: format!("local:{}", path_key(path)),
             name,
@@ -507,6 +518,24 @@ fn under(path: &Path, root: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_standalone_rdr2_with_game_archives() {
+        let folder = tempfile::tempdir().unwrap();
+        let executable = folder.path().join("RDR2.EXE");
+        fs::write(&executable, []).unwrap();
+        fs::write(folder.path().join("common_0.rpf"), []).unwrap();
+        let catalog = Catalog::default();
+        assert!(catalog.identify(&executable, true).is_err());
+
+        fs::write(folder.path().join("data_0.rpf"), []).unwrap();
+        let game = catalog.identify(&executable, false).unwrap();
+        assert_eq!(game.name, "Red Dead Redemption 2");
+        assert_eq!(game.path, executable);
+        assert!(catalog
+            .identify(&folder.path().join("PlayRDR2.exe"), true)
+            .is_err());
+    }
 
     #[test]
     fn parses_steam_libraries_and_ignores_helpers() {
