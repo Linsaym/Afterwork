@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" fill="none">
+  <style>
+    .night { display: none }
+    @media (prefers-color-scheme: dark) {
+      .night { display: inline }
+      .day { display: none }
+      .face { fill: #223b50 }
+      .ridge { fill: #385872 }
+      .snow { fill: #9ebcd0 }
+      .outline { stroke: #829fb4 }
+      .flag { fill: #ffb567 }
+      .path { stroke: #ffb567 }
+      .forest { fill: #7291a5 }
+    }
+  </style>
+  <circle class="day" cx="147" cy="68" r="32" fill="#ffdec0"/>
+  <g class="night" fill="#e6e2d2">
+    <path d="M166 78a25 25 0 1 1-15-39 21 21 0 0 0 15 39"/>
+    <circle cx="52" cy="23" r="1.5"/><circle cx="81" cy="45" r="1.2"/><circle cx="174" cy="34" r="1"/>
+    <path d="m34 45 1.6 5.4L41 52l-5.4 1.6L34 59l-1.6-5.4L27 52l5.4-1.6ZM93 13l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+  </g>
+  <path class="face" d="M11 132 64 77l21 24 31-56 34 48 11-13 34 52Z" fill="#e1e6e5"/>
+  <path class="ridge" d="m22 132 42-55-6 28 11-4 12 19 35-75-3 36-11 20 12-5-16 36Z" fill="#f3f5f2"/>
+  <path class="snow" d="m77 132 39-87 30 55-12-8-4 15-13-31-5 15-7-8Z" fill="#fffdf8"/>
+  <path class="outline" d="m6 132 58-55 21 24 31-56 34 48 11-13 34 52M85 101l-11 16m76-24-9 13M116 45V9" stroke="#304758" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
+  <path class="flag" d="M117 9c9-7 18 7 30 1l-5 9 5 8c-13 5-18-8-30-1Z" fill="#ee6632"/>
+  <path class="path" d="M44 145c-9-8 9-16 45-18s47-11 36-18-29-2-29-14c0-6 14-9 15-23" stroke="#c34a24" stroke-linecap="round" stroke-dasharray="2 5" stroke-width="2"/>
+  <g class="day" stroke="#74848c" stroke-linecap="round" stroke-width="1.6">
+    <path d="M10 60h31m-14-6h25m112 1h33m-16-6h13M68 35q6 0 8 4 2-5 8-6m-35-9q5 0 7 3 2-4 6-5"/>
+  </g>
+  <g class="forest" fill="#304758">
+    <path id="pine" d="m29 99-6 14h3l-6 10h4l-6 10h22l-6-10h4l-6-10h3Z"/>
+    <use href="#pine" transform="translate(145 -7) scale(1.05)"/>
+    <use href="#pine" transform="translate(28 40) scale(.7)"/>
+    <use href="#pine" transform="translate(137 53) scale(.6)"/>
+  </g>
+</svg>

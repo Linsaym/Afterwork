@@ -46,17 +46,19 @@ export function UpdateSettings({ status, busy, toggle, check, download, confirm 
     installing: 'Запускаем установщик. Ход установки покажет Windows.',
   }[phase ?? 'idle']
 
-  return <section className="panel list-panel updates-panel">
-    <div className="card-heading"><span className="card-icon"><Download size={19} /></span><div><h2>Обновления</h2><p>Текущая версия: {status?.currentVersion ?? '—'}</p></div></div>
-    <div className="setting-row"><div><b>Автоматическое обновление</b><p>Скачивать новые версии в фоне. Установка начнётся после вашего подтверждения.</p></div>{toggle}</div>
-    <div className="update-controls">
-      {message && <p aria-live={downloading ? 'off' : 'polite'}>{message}</p>}
-      {working && phase !== 'checking' && <progress aria-label={downloading ? 'Скачивание обновления' : 'Запуск установщика'} value={downloading ? percent : undefined} max={100} />}
-      {status?.error && <p className="error" role="alert">{status.error}</p>}
-      <div className="update-buttons">
-        <button className="button" disabled={busy || !phase || phase === 'disabled' || working || phase === 'ready'} onClick={check}>Проверить обновления</button>
-        {phase === 'available' && <button className="button primary" disabled={busy} onClick={download}>Обновить</button>}
-        {phase === 'ready' && <button className="button primary" disabled={busy} onClick={confirm}>Перезапустить и установить</button>}
+  return <section className="settings-section">
+    <div className="card-heading"><Download size={20} /><div><h2>Обновления</h2><p>Afterwork {status?.currentVersion ?? '—'}</p></div></div>
+    <div>
+      <div className="setting-row"><div><b>Автоматическое обновление</b><p>Скачивать новые версии в фоне. Установка начнётся после вашего подтверждения.</p></div>{toggle}</div>
+      <div className="update-controls">
+        {message && <p aria-live={downloading ? 'off' : 'polite'}>{message}</p>}
+        {working && phase !== 'checking' && <progress aria-label={downloading ? 'Скачивание обновления' : 'Запуск установщика'} value={downloading ? percent : undefined} max={100} />}
+        {status?.error && <p className="error" role="alert">{status.error}</p>}
+        <div className="update-buttons">
+          <button className="button" disabled={busy || !phase || phase === 'disabled' || working || phase === 'ready'} onClick={check}>Проверить обновления</button>
+          {phase === 'available' && <button className="button primary" disabled={busy} onClick={download}>Обновить</button>}
+          {phase === 'ready' && <button className="button primary" disabled={busy} onClick={confirm}>Перезапустить и установить</button>}
+        </div>
       </div>
     </div>
   </section>

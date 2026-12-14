@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Activity, BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Gamepad2, History, Trophy, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Gamepad2, History, Pencil, Trophy, X } from 'lucide-react'
+import { ActivityMark } from './activities'
 import { AchievementPreview } from './achievements'
 import { Dialog } from './dialog'
 import { desktop } from './desktop'
 import { sessionName } from './games'
 import { HistoryNavigation, useHistoryQuery } from './history'
+import { readPreference, savePreference } from './preferences'
 import { dateKey, dateOf, duration, recordedSeconds, stopwatch, type Game, type GameTotals, type Snapshot } from './types'
 
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
@@ -115,24 +117,37 @@ export function Statistics({ data, openAchievements, shortenSession }: {
   const query = useCallback(() => desktop.focusPage(null, page * 8, 8), [page])
   const result = useHistoryQuery(query, report ? data.workRevision : null)
   const history = result?.value?.sessions ?? []
-  const activitiesById = useMemo(() => new Map(data.activities.map(item => [item.id, item.name])), [data.activities])
+  const activitiesById = useMemo(() => new Map(data.activities.map(item => [item.id, item])), [data.activities])
   const editing = history.find(session => session.id === editingId)
-  return <div className="page">
-    <div className="heading"><div><h1>Статистика</h1><p>Время по занятиям, календарь активности и история сессий.</p></div></div>
+  return <div className="page stats-page">
+    <div className="heading"><h1>Статистика</h1></div>
     {!report ? <div className="loading">Загрузка статистики…</div> : <>
       <div className="stats-grid">
         <section className="panel list-panel weekly-panel">
-          <div className="card-heading"><span className="card-icon"><BarChart3 size={19} /></span><div><h2>Последние 7 дней</h2><p>{duration(weekTotal)} работы за неделю</p></div></div>
+          <div className="card-heading">
+            <h2>Последние 7 дней</h2>
+            <span className="chart-key">Цель · {duration(data.target * 2)}</span>
+          </div>
+          <strong className="chart-total">{duration(weekTotal)}</strong>
           {weekTotal > 0 ? <div className="week-chart" role="list" aria-label="Время работы по дням">
             {week.map((date, index) => <div className="bar-column" role="listitem" aria-label={dayFormat.format(date) + ' · ' + duration(weekValues[index])} key={dateKey(date)} title={dayFormat.format(date) + ' · ' + duration(weekValues[index])}>
               <small className="week-value">{weekValues[index] > 0 ? duration(weekValues[index]) : '—'}</small>
-              <div className="bar-well"><div className={index === 6 ? 'bar today' : 'bar'} style={{ height: (weekValues[index] ? Math.max(2, weekValues[index] / max * 100) : 0) + '%' }} /></div>
+              <div className="bar-well">
+                <div className={index === 6 ? 'bar today' : 'bar'} style={{ height: (weekValues[index] ? Math.max(2, weekValues[index] / max * 100) : 0) + '%' }} />
+                <div className="goal-line" style={{ bottom: data.target * 2 / max * 100 + '%' }} />
+              </div>
               <small>{weekdays[(date.getDay() + 6) % 7]}</small>
             </div>)}
           </div> : <p className="chart-empty">За последние 7 дней нет записанного времени.</p>}
         </section>
-        <section className="panel list-panel">
-          <div className="card-heading"><span className="card-icon"><CalendarDays size={19} /></span><div><h2>Календарь активности</h2><p className="month-label">{monthFormat.format(month)}</p></div><div className="calendar-nav"><button className="icon-button" aria-label="Предыдущий месяц" onClick={() => setOffset(offset - 1)}><ChevronLeft size={17} /></button><button className="icon-button" aria-label="Следующий месяц" disabled={offset === 0} onClick={() => setOffset(offset + 1)}><ChevronRight size={17} /></button></div></div>
+        <section className="panel list-panel calendar-panel" aria-label="Календарь активности">
+          <div className="card-heading">
+            <h2 className="month-label">{monthFormat.format(month)}</h2>
+            <div className="calendar-nav">
+              <button className="icon-button" aria-label="Предыдущий месяц" onClick={() => setOffset(offset - 1)}><ChevronLeft size={17} /></button>
+              <button className="icon-button" aria-label="Следующий месяц" disabled={offset === 0} onClick={() => setOffset(offset + 1)}><ChevronRight size={17} /></button>
+            </div>
+          </div>
           <div className="calendar">
             {weekdays.map(day => <small key={day}>{day}</small>)}
             {Array.from({ length: empty }, (_, index) => <span key={'e' + index} />)}
@@ -144,11 +159,12 @@ export function Statistics({ data, openAchievements, shortenSession }: {
               return <div className={'calendar-day ' + level + (key === data.date ? ' is-today' : '')} key={key} title={dayFormat.format(date) + ' · ' + duration(value)}>{date.getDate()}</div>
             })}
           </div>
-          <div className="calendar-legend"><span>Нет времени</span><i /><i className="some" /><i className="half" /><i className="full" /><span>Дневная цель</span></div>
+          <div className="calendar-legend"><span>Нет записей</span><i /><i className="some" /><i className="half" /><i className="full" /><span>Дневная цель</span></div>
         </section>
         <section className="panel list-panel">
-          <div className="card-heading"><span className="card-icon"><Activity size={19} /></span><div><h2>Время по занятиям</h2><p>{duration(total)} за всё время</p></div></div>
-          {activities.length ? <ul className="activity-distribution">{activities.map(item => <li key={item.id}>
+          <div className="card-heading"><h2>Время по занятиям</h2><p>{duration(total)} за всё время</p></div>
+          {activities.length ? <ul className="activity-distribution">{activities.map(item => <li key={item.id} data-color={item.color}>
+            <ActivityMark activity={item} />
             <div className="activity-distribution-row">
               <b>{item.name}</b>
               <span className="activity-distribution-duration">{duration(item.seconds)}</span>
@@ -170,9 +186,24 @@ export function Statistics({ data, openAchievements, shortenSession }: {
         <div className="card-heading"><span className="card-icon"><History size={19} /></span><div><h2>История сессий</h2><p>Время и результаты завершённых сессий</p></div></div>
         {!history.length ? <p className="empty-inline">{result?.error ?? (result?.value ? 'Завершённые сессии появятся здесь.' : 'Загрузка истории…')}</p> : <div className="history-list">{history.map(session => {
           const date = new Date(session.started * 1000)
-          return <div className="history-row" key={session.id}><div><b>{activitiesById.get(session.activity) ?? 'Занятие'}</b><small>{dayFormat.format(date)} · {timeFormat.format(date)}</small>{!!session.completedGoals?.length && <div className="goal-results"><span className="goal-badge"><Trophy size={16} />Цели достигнуты</span><ul>{session.completedGoals.map(g => <li key={g}>{g}</li>)}</ul></div>}{session.note && <p>{session.note}</p>}</div><button type="button" className="history-duration" aria-haspopup="dialog"
-            aria-label={`Изменить длительность сессии · ${duration(recordedSeconds(session))}`}
-            disabled={recordedSeconds(session) === 0} onClick={() => setEditingId(session.id)}>{duration(recordedSeconds(session))}</button></div>
+          const activity = activitiesById.get(session.activity)
+          const seconds = recordedSeconds(session)
+          return <div className="history-row" key={session.id}>
+            <ActivityMark activity={activity} big />
+            <div>
+              <b>{activity?.name ?? 'Занятие'}</b>
+              <small>{dayFormat.format(date)} · {timeFormat.format(date)}</small>
+              {!!session.completedGoals?.length && <ul className="goal-results">
+                {session.completedGoals.map(goal => <li key={goal}><Check size={15} aria-label="Выполнено" />{goal}</li>)}
+              </ul>}
+              {session.note && <p>{session.note}</p>}
+            </div>
+            <button type="button" className="history-duration" aria-haspopup="dialog"
+              aria-label={`Изменить длительность сессии · ${duration(seconds)}`}
+              disabled={seconds === 0} onClick={() => setEditingId(session.id)}>
+              {duration(seconds)}{seconds > 0 && <Pencil size={14} />}
+            </button>
+          </div>
         })}</div>}
         <HistoryNavigation page={page} more={!!result?.value?.more} change={setPage} />
       </section>
@@ -207,9 +238,9 @@ function summarizeGames(totals: Record<string, GameTotals>, games: Game[]) {
 }
 
 function GameStatistics({ revision, games }: { revision: number | null; games: Game[] }) {
-  const [hidden, setHidden] = useState(() => localStorage.getItem(gameChartPreference) === 'true')
+  const [hidden, setHidden] = useState(() => readPreference(gameChartPreference) === 'true')
   const toggle = () => {
-    localStorage.setItem(gameChartPreference, String(!hidden))
+    savePreference(gameChartPreference, String(!hidden))
     setHidden(!hidden)
   }
   const query = useCallback(() => desktop.gameReport(null, [], 0, 1), [])
@@ -230,7 +261,7 @@ function GameStatistics({ revision, games }: { revision: number | null; games: G
       {!summary ? <p className="empty-inline">{report?.error ?? 'Загрузка игровой истории…'}</p> : !summary.topGames.length ? <p className="empty-inline">Диаграммы появятся после первой игровой сессии.</p> :
         <div className="stats-grid game-statistics-charts">
           <div>
-            <h3>Игровое время по времени суток</h3>
+            <h3>По времени суток</h3>
             <div className="distribution">{timeOfDay.map((label, index) => <div key={label}>
               <div><b>{label}</b><span>{duration(summary.secondsByTime[index])}</span></div>
               <div className="progress-track" aria-hidden="true"><span style={{ width: summary.secondsByTime[index] / longest * 100 + '%' }} /></div>

@@ -88,7 +88,11 @@ const visibleCatalog = (awards: Snapshot['awards']) => catalog.filter(item => it
 function Badge({ item, earned, small = false }: { item: MedalDefinition; earned: boolean; small?: boolean }) {
   const Icon = item.icon
   return <span className={'medal-badge' + (earned ? ' earned' : '') + (small ? ' small' : '')} data-rarity={item.rarity} aria-hidden="true">
-    <span><Icon size={small ? 17 : 26} strokeWidth={1.75} /></span>
+    <svg className="seal" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M32 2Q38 7 44 5Q47 11 53 11Q53 17 59 20Q57 26 62 32Q57 38 59 44Q53 47 53 53Q47 53 44 59Q38 57 32 62Q26 57 20 59Q17 53 11 53Q11 47 5 44Q7 38 2 32Q7 26 5 20Q11 17 11 11Q17 11 20 5Q26 7 32 2Z" />
+      <circle cx="32" cy="32" r="22.5" />
+    </svg>
+    <Icon size={small ? 16 : 23} />
   </span>
 }
 
@@ -115,26 +119,35 @@ export function Achievements({ data }: { data: Snapshot }) {
       && (item.name + ' ' + item.description).toLocaleLowerCase('ru').includes(input)
   })
   return <div className="page awards-page">
-    <div className="heading"><div><h1>Достижения</h1><p>Награды за фокус, регулярность и баланс с играми.</p></div></div>
-    <section className="panel awards-hero" aria-label="Прогресс коллекции">
-      <div className="awards-hero-copy"><span className="card-icon"><Trophy size={20} /></span><div><h2>Коллекция наград</h2><p><strong>{earned}</strong> из {available.length} получено</p></div></div>
-      <div className="award-ring" style={{ background: 'conic-gradient(#c09bff ' + percent + '%, #392c4e 0)' }}><span>{percent}%</span></div>
-    </section>
+    <div className="heading">
+      <h1>Достижения</h1>
+      <section className="collection" aria-label="Прогресс коллекции">
+        <div><span>Получено <b>{earned} из {available.length}</b></span><b>{percent}%</b></div>
+        <div className="progress-track"><span style={{ width: percent + '%' }} /></div>
+      </section>
+    </div>
     <div className="award-filters">
-      <div className="award-categories" role="group" aria-label="Категория достижений">
-        <button aria-pressed={group === 'all'} onClick={() => setGroup('all')}><Medal size={15} />Все</button>
-        {groups.filter(item => item.id !== 'secret' || available.some(medal => medal.group === 'secret')).map(({ id, label, icon: Icon }) =>
-          <button key={id} aria-pressed={group === id} onClick={() => setGroup(id)}><Icon size={15} />{label}</button>)}
+      <div className="activity-tabs" role="group" aria-label="Статус достижения">
+        <button aria-pressed={status === 'all'} onClick={() => setStatus('all')}>Все</button>
+        <button aria-pressed={status === 'earned'} onClick={() => setStatus('earned')}>Полученные</button>
+        <button aria-pressed={status === 'locked'} onClick={() => setStatus('locked')}>В процессе</button>
       </div>
-      <div className="award-filter-row">
-        <div className="activity-tabs" role="group" aria-label="Статус достижения">
-          <button aria-pressed={status === 'all'} onClick={() => setStatus('all')}>Все</button>
-          <button aria-pressed={status === 'earned'} onClick={() => setStatus('earned')}>Полученные</button>
-          <button aria-pressed={status === 'locked'} onClick={() => setStatus('locked')}>В процессе</button>
-        </div>
-        <label className="award-rarity-select"><select aria-label="Редкость" value={rarity} onChange={event => setRarity(event.target.value as Rarity | 'all')}><option value="all">Любая редкость</option>{Object.entries(rarityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><ChevronDown size={14} /></label>
-        <label className="activity-search award-search"><Search size={15} /><input aria-label="Поиск достижений" value={query} placeholder="Найти достижение…" onChange={event => setQuery(event.target.value)} /></label>
-      </div>
+      <label className="award-select">
+        <select aria-label="Категория достижений" value={group} onChange={event => setGroup(event.target.value as Group | 'all')}>
+          <option value="all">Все категории</option>
+          {groups.filter(item => item.id !== 'secret' || available.some(medal => medal.group === 'secret'))
+            .map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <ChevronDown size={15} />
+      </label>
+      <label className="award-select">
+        <select aria-label="Редкость" value={rarity} onChange={event => setRarity(event.target.value as Rarity | 'all')}>
+          <option value="all">Любая редкость</option>
+          {Object.entries(rarityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <ChevronDown size={15} />
+      </label>
+      <label className="activity-search award-search"><Search size={16} /><input aria-label="Поиск достижений" value={query} placeholder="Найти достижение…" onChange={event => setQuery(event.target.value)} /></label>
     </div>
     {!data.achievementProgress ? <div className="loading">Загрузка достижений…</div> : filtered.length ? groups.map(({ id, label, icon: Icon }) => {
       const items = filtered.filter(item => item.group === id)
@@ -147,11 +160,19 @@ export function Achievements({ data }: { data: Snapshot }) {
           const progress = data.achievementProgress?.[item.id]
           const target = progress?.target ?? 1
           const current = unlocked ? target : progress?.current ?? 0
-          return <article key={item.id} className={'panel award-card' + (unlocked ? ' unlocked' : '')} data-rarity={item.rarity} title={unlocked ? 'Начислено ' + awardDate.format(timestamp * 1000) : undefined}>
-            <div className="award-card-top"><Badge item={item} earned={unlocked} /><div><span className="award-rarity">{rarityLabels[item.rarity]}</span><h3>{item.name}</h3></div>{unlocked && <CircleCheck className="award-check" size={17} aria-label="Получено" />}</div>
-            <p>{item.description}</p>
-            <div className="award-progress-label"><span>{unlocked ? 'Получено' : 'Прогресс'}</span><span>{progressText(item.unit, current, target)}</span></div>
-            <div className="award-progress" role="progressbar" aria-label={item.name} aria-valuemin={0} aria-valuemax={target} aria-valuenow={current}><span style={{ width: current / target * 100 + '%' }} /></div>
+          return <article key={item.id} className={'award-card' + (unlocked ? ' unlocked' : '')} data-rarity={item.rarity}>
+            <Badge item={item} earned={unlocked} />
+            <div className="award-copy">
+              <div className="award-card-top"><h3>{item.name}</h3><span className="award-rarity">{rarityLabels[item.rarity]}</span></div>
+              <p>{item.description}</p>
+              <div className="award-progress-label">
+                {unlocked ? <span><CircleCheck size={15} />{awardDate.format(timestamp * 1000)}</span>
+                  : <div className="progress-track" role="progressbar" aria-label={item.name} aria-valuemin={0} aria-valuemax={target} aria-valuenow={current}>
+                    <span style={{ width: current / target * 100 + '%' }} />
+                  </div>}
+                <span>{unlocked ? 'Получено' : progressText(item.unit, current, target)}</span>
+              </div>
+            </div>
           </article>
         })}</div>
       </section>

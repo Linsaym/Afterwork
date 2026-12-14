@@ -1,35 +1,40 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { desktop } from './desktop'
 import { Dialog } from './dialog'
 import {
-  Activity as Pulse, ArrowUpRight, BarChart3, Bell, Check, ChevronDown, CircleAlert, Clock3,
-  Flag, Gamepad2, ImagePlus, Layers, LayoutGrid, LockKeyhole, Minus, Pause, Pin, Play, Plus, Settings2, ShieldCheck,
-  Square, Sun, Sunset, Timer, Trash2, Trophy, X, Zap,
+  ArrowUpRight, BarChart3, Bell, CalendarDays, Check, ChevronRight, CircleAlert, CircleCheck, Clock3,
+  Flag, Gamepad2, House, ImagePlus, Layers, LockKeyhole, Minus, Palette, Pause, Play, Plus, Settings as SettingsIcon, ShieldCheck,
+  Square, Sun, Sunset, Trash2, Trophy, X,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
 import '@fontsource/jetbrains-mono/500.css'
+import logo from './afterwork.svg'
 import './style.css'
+import './theme.css'
+import './home.css'
+import './statistics.css'
 import './activities.css'
 import './priorities.css'
 import './games.css'
 import './achievements.css'
-import { Activities, ActivityEditor, ActivityPicker } from './activities'
+import { Activities, ActivityEditor, ActivityMark, ActivityPicker } from './activities'
 import { Achievements, AchievementUnlock } from './achievements'
 import { GameIcon, Games } from './games'
 import { PriorityEditor, PriorityGoals } from './priorities'
 import { Statistics } from './statistics'
+import { ThemePicker, useTheme } from './theme'
 import { UpdateSettings, useUpdates } from './updates'
 import { canBlockGame, clock, dateOf, stopwatch, type Action, type Activity, type ActivityDetails, type Game, type GoalRename, type Settings, type Snapshot } from './types'
 
 const pages = [
-  { id: 'home', label: 'Главная', icon: LayoutGrid },
+  { id: 'home', label: 'Главная', icon: House },
   { id: 'activities', label: 'Занятия', icon: Layers },
   { id: 'statistics', label: 'Статистика', icon: BarChart3 },
   { id: 'achievements', label: 'Достижения', icon: Trophy },
   { id: 'games', label: 'Игры', icon: Gamepad2 },
-  { id: 'settings', label: 'Настройки', icon: Settings2 },
+  { id: 'settings', label: 'Настройки', icon: SettingsIcon },
 ] as const
 type Page = typeof pages[number]['id']
 type Modal = { type: 'activity'; activity?: Activity; initialName: string; selectNew?: boolean; goalSetup?: { activityId?: number } }
@@ -58,6 +63,7 @@ function App() {
   const [selection, setSelection] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const theme = useTheme(setError)
   const [modal, setModal] = useState<Modal>()
   const prioritiesTrigger = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
@@ -178,51 +184,60 @@ function App() {
     if (updateStatus?.phase === 'ready' && updateStatus.version) setUpdateConfirmation(updateStatus.version)
   }
   return <div className="app">
+    <aside className="sidebar">
+      <div className="wordmark" data-tauri-drag-region><img src={logo} alt="" draggable={false} />Afterwork</div>
+      <nav aria-label="Разделы">
+        {pages.map(({ id, label, icon: Icon }) => <Fragment key={id}>
+          {id === 'settings' && <ThemePicker {...theme} compact />}
+          <button className={'nav nav-' + id} aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>
+            <Icon size={19} /><span>{label}</span>
+          </button>
+        </Fragment>)}
+      </nav>
+      <div className="sidebar-bottom">
+        {page !== 'home' && data?.active ? <button className="nav-timer" onClick={() => setPage('home')}
+          title={data.active.running == null ? 'На паузе · К таймеру' : 'Сессия идёт · К таймеру'}>
+          {data.active.running == null ? <Pause size={13} aria-label="На паузе" /> : <i />}
+          {stopwatch(data.elapsed)}<ChevronRight size={15} aria-label="К таймеру" />
+        </button> : <><span className="online" />Работает в фоне</>}
+      </div>
+    </aside>
     <header className="titlebar" data-tauri-drag-region>
-      <div className="wordmark" data-tauri-drag-region><span className="logo" data-tauri-drag-region><Pulse size={17} /></span>Afterwork<span className="word-dot" /></div>
       <div className="caption">
         <button aria-label="Свернуть" onClick={() => void win.minimize()}><Minus size={15} /></button>
         <button aria-label="Развернуть или восстановить" onClick={() => void win.toggleMaximize()}><Square size={11} /></button>
         <button className="caption-close" aria-label="Скрыть в трей" title="Скрыть в трей" onClick={() => void win.close()}><X size={16} /></button>
       </div>
     </header>
-    <div className="workspace">
-      <aside className="sidebar">
-        <nav aria-label="Разделы">
-          {pages.map(({ id, label, icon: Icon }) => <button key={id} className={page === id ? 'nav active' : 'nav'} title={label} aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}><Icon size={18} /><span>{label}</span></button>)}
-        </nav>
-        <div className="sidebar-bottom"><span className="online" /><span>Работает в фоне</span></div>
-      </aside>
-      <main ref={content}>
-        {page !== 'settings' && (updateStatus?.phase === 'ready' || updateStatus?.phase === 'installing') && <div className="update-banner" role="status">
-          <span>{updateStatus.error ?? (updateStatus.phase === 'ready' ? `Afterwork ${updateStatus.version} готов к установке.` : 'Запускаем установщик Afterwork…')}</span>
-          {updateStatus.phase === 'ready' && <button className="button" disabled={busy || !!modal} onClick={confirmUpdate}>Перезапустить и установить</button>}
-        </div>}
-        {!data ? <div className="loading">{error || 'Загрузка Afterwork…'}</div> : <>
-          {page === 'home' && <Home data={data} busy={busy} selection={selection} select={setSelection} run={action => void perform(async () => { await apply(action) })} add={initialName => showModal({ type: 'activity', initialName, selectNew: true })} finish={() => showModal({ type: 'finish' })} games={() => setPage('games')} managePriorities={openPriorities} />}
-          {page === 'activities' && <Activities activities={data.activities} summaries={data.activitySummaries} busy={busy}
-            create={() => showModal({ type: 'activity', initialName: '' })} edit={activity => showModal({ type: 'activity', activity, initialName: '' })}
-            archive={activity => void perform(async () => {
-              await apply({ type: 'archiveActivity', id: activity.id, archived: !activity.archived })
-              if (!activity.archived && selection === activity.id) setSelection(undefined)
-            })} />}
-          {page === 'statistics' && <Statistics data={data} openAchievements={() => setPage('achievements')}
-            shortenSession={(id, seconds) => apply({ type: 'shortenSession', id, seconds })} />}
-          {page === 'achievements' && <Achievements data={data} />}
-          {page === 'games' && <Games data={data} busy={busy} editIcon={game => showModal({ type: 'icon', game })} remove={game => showModal({ type: 'remove', game })} exclude={game => void perform(async () => {
-            await apply({ type: 'excludeGame', path: game.path, excluded: !game.excluded })
-          })} add={() => void perform(async () => {
-            const path = await desktop.chooseGame()
-            if (typeof path === 'string') await apply({ type: 'addGame', path })
+    <main ref={content}>
+      {page !== 'settings' && (updateStatus?.phase === 'ready' || updateStatus?.phase === 'installing') && <div className="update-banner" role="status">
+        <span>{updateStatus.error ?? (updateStatus.phase === 'ready' ? `Afterwork ${updateStatus.version} готов к установке.` : 'Запускаем установщик Afterwork…')}</span>
+        {updateStatus.phase === 'ready' && <button className="button" disabled={busy || !!modal} onClick={confirmUpdate}>Перезапустить и установить</button>}
+      </div>}
+      {!data ? <div className="loading">{error || 'Загрузка Afterwork…'}</div> : <>
+        {page === 'home' && <Home data={data} busy={busy} selection={selection} select={setSelection} run={action => void perform(async () => { await apply(action) })} add={initialName => showModal({ type: 'activity', initialName, selectNew: true })} finish={() => showModal({ type: 'finish' })} games={() => setPage('games')} managePriorities={openPriorities} />}
+        {page === 'activities' && <Activities activities={data.activities} summaries={data.activitySummaries} busy={busy} managePriorities={openPriorities}
+          create={() => showModal({ type: 'activity', initialName: '' })} edit={activity => showModal({ type: 'activity', activity, initialName: '' })}
+          archive={activity => void perform(async () => {
+            await apply({ type: 'archiveActivity', id: activity.id, archived: !activity.archived })
+            if (!activity.archived && selection === activity.id) setSelection(undefined)
           })} />}
-          {page === 'settings' && <Preferences initial={data.settings} save={settings => void perform(async () => { await apply({ type: 'saveSettings', settings }) })} busy={busy} reportError={setError} updates={
-            <UpdateSettings status={updateStatus} busy={busy} check={() => runUpdate(desktop.checkUpdate)} download={() => runUpdate(desktop.downloadUpdate)} confirm={confirmUpdate}
-              toggle={<Toggle label="Автоматическое обновление" value={!!updateStatus?.autoUpdate} disabled={busy || !updateStatus || updateStatus.phase === 'disabled' || updateStatus.phase === 'installing'}
-                change={() => runUpdate(() => desktop.setAutoUpdate(!updateStatus?.autoUpdate))} />} />
-          } />}
-        </>}
-      </main>
-    </div>
+        {page === 'statistics' && <Statistics data={data} openAchievements={() => setPage('achievements')}
+          shortenSession={(id, seconds) => apply({ type: 'shortenSession', id, seconds })} />}
+        {page === 'achievements' && <Achievements data={data} />}
+        {page === 'games' && <Games data={data} busy={busy} editIcon={game => showModal({ type: 'icon', game })} remove={game => showModal({ type: 'remove', game })} exclude={game => void perform(async () => {
+          await apply({ type: 'excludeGame', path: game.path, excluded: !game.excluded })
+        })} add={() => void perform(async () => {
+          const path = await desktop.chooseGame()
+          if (typeof path === 'string') await apply({ type: 'addGame', path })
+        })} />}
+        {page === 'settings' && <Preferences initial={data.settings} theme={theme} save={settings => void perform(async () => { await apply({ type: 'saveSettings', settings }) })} busy={busy} reportError={setError} updates={
+          <UpdateSettings status={updateStatus} busy={busy} check={() => runUpdate(desktop.checkUpdate)} download={() => runUpdate(desktop.downloadUpdate)} confirm={confirmUpdate}
+            toggle={<Toggle label="Автоматическое обновление" value={!!updateStatus?.autoUpdate} disabled={busy || !updateStatus || updateStatus.phase === 'disabled' || updateStatus.phase === 'installing'}
+              change={() => runUpdate(() => desktop.setAutoUpdate(!updateStatus?.autoUpdate))} />} />
+        } />}
+      </>}
+    </main>
     {updateConfirmation && <Dialog label="Установка обновления" close={() => setUpdateConfirmation(undefined)}>
       <div className="dialog-heading"><span className="card-icon"><ArrowUpRight size={19} /></span><h2>Установить Afterwork {updateConfirmation}?</h2></div>
       <p>Afterwork закроется на время установки и откроется снова. Настройки, статистика и текущая сессия сохранятся. Запущенный таймер учтёт время перезапуска.</p>
@@ -292,8 +307,57 @@ function App() {
   </div>
 }
 
-export function Heading({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
-  return <div className="heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>
+function DailyProgress({ data }: { data: Snapshot }) {
+  const { settings, seconds, target } = data
+  const percent = Math.min(100, Math.floor(seconds * 100 / (2 * target)))
+  return <section className="daily-progress" aria-labelledby="daily-title">
+    <h2 id="daily-title">Прогресс дня</h2>
+    <div className="progress-summary">
+      <div><strong>{Math.floor(seconds / 60)}</strong> из {settings.minutes * 2} мин</div>
+      <span>{percent}%</span>
+    </div>
+    <div className="day-meter" role="progressbar" aria-label="Прогресс дня" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+      {[0, 1].map(index => <div key={index}><span style={{ width: Math.min(100, Math.max(0, seconds / target - index) * 100) + '%' }} /></div>)}
+    </div>
+    <div className="stages">
+      {[1, 2].map(stage => {
+        const done = seconds >= target * stage
+        const current = data.phase === stage
+        const Icon = stage === 1 ? Sun : Sunset
+        return <div className={'stage ' + (done ? 'done' : current ? 'current' : '')} key={stage}>
+          <Icon size={20} />
+          <div>
+            <b>{stage === 1 ? 'Первый этап' : 'Второй этап'}</b>
+            <small>{clock(stage === 1 ? settings.first : settings.second)} · {settings.minutes} мин</small>
+          </div>
+          <span className="stage-state">{done ? <CircleCheck size={18} aria-label="Готово" /> : current ? 'Сейчас' : stage > data.phase ? 'Позже' : 'Не выполнен'}</span>
+        </div>
+      })}
+    </div>
+  </section>
+}
+
+function GameAccess({ data, open }: { data: Snapshot; open: () => void }) {
+  const { settings, locked } = data
+  const left = Math.max(0, data.target * data.phase - data.seconds)
+  const tracked = data.games.some(game => !game.excluded)
+  const blockable = data.games.some(game => !game.excluded && canBlockGame(game))
+  const hasFailures = Object.keys(data.failures).length > 0
+  const state = !blockable ? 'empty' : hasFailures ? 'error' : locked ? 'locked' : 'available'
+  const Icon = { empty: Gamepad2, error: CircleAlert, locked: LockKeyhole, available: ShieldCheck }[state]
+  const status = !tracked ? 'Нет отслеживаемых игр' : !blockable ? 'Учёт игрового времени'
+    : hasFailures ? 'Блокировка с ограничениями' : locked ? 'Игры заблокированы' : 'Игры доступны'
+  const detail = !tracked ? 'Распознанные игры добавятся автоматически.'
+    : !blockable ? 'Игровые сессии сохраняются в разделе «Игры».'
+    : hasFailures ? 'Проверьте состояние файлов в разделе «Игры».'
+    : locked ? 'До разблокировки ещё ' + Math.ceil(left / 60) + ' мин работы.'
+    : data.seconds >= 2 * data.target ? 'Цель выполнена. Доступ до ' + clock(settings.first) + '.'
+    : 'До ' + clock(settings.second) + '. Второй этап можно выполнить заранее.'
+  return <button className="game-access" data-state={state} onClick={open} title="Мои игры">
+    <Icon size={22} />
+    <span><b>{status}</b><small>{detail}</small></span>
+    <ChevronRight size={18} />
+  </button>
 }
 
 function Home({ data, busy, selection, select, run, add, finish, games, managePriorities }: {
@@ -305,67 +369,66 @@ function Home({ data, busy, selection, select, run, add, finish, games, managePr
   const running = data.active?.running != null
   const selected = data.activities.find(item => data.active ? item.id === data.active.activity : item.id === selection && !item.archived)
   const goals = selected?.goalsEnabled ? selected.goals ?? [] : []
-  const percent = Math.min(100, Math.floor(data.seconds / (data.target * 2) * 100))
-  const unlockedDay = data.seconds >= 2 * data.target
-  const left = Math.max(0, data.target * data.phase - data.seconds)
-  const { settings } = data
-  const hasFailures = Object.keys(data.failures).length > 0
-  const tracked = data.games.some(game => !game.excluded)
-  const blockable = data.games.some(game => !game.excluded && canBlockGame(game))
-  const status = !tracked ? 'Нет игр под контролем' : !blockable ? 'Учёт игрового времени' : data.locked ? (hasFailures ? 'Блокировка с ограничениями' : 'Игры заблокированы') : 'Игры разблокированы'
+  const [viewGoals, setViewGoals] = useState(false)
+  const time = stopwatch(data.elapsed)
   return <div className="page home">
-    <Heading title="Время для важного" subtitle="Запускайте фокус-сессии и следите за дневной целью." action={<span className="date-chip"><Clock3 size={15} /><span>{todayFormat.format(dateOf(data.date))}</span></span>} />
-    {settings.showPriorityGoals && <PriorityGoals goals={data.priorityGoals} activities={data.activities} busy={busy} sessionActive={!!data.active} manage={managePriorities}
-      prepare={activity => { select(activity); requestAnimationFrame(() => startButton.current?.focus()) }} />}
-    <div className="hero-grid">
-      <section className="panel timer-panel">
-        <div className="card-heading timer-heading"><span className="card-icon"><Timer size={19} /></span><h2>Фокус-сессия</h2>
-          <div className="timer-state"><span className={running ? 'state-dot running' : 'state-dot'} />{running ? 'Идёт' : data.active ? 'На паузе' : 'Готова к старту'}</div>
-        </div>
-        <div className="timer-body">
-          <div className="digits" aria-label={'Время: ' + stopwatch(data.elapsed)}>{stopwatch(data.elapsed).split(':').map((value, index) => <span key={index}>{index > 0 && <i>:</i>}{value}</span>)}</div>
-          <div className="activity-line">
-            <ActivityPicker activities={data.activities} summaries={data.activitySummaries} selected={selected} disabled={!!data.active || busy} choose={select} create={add} />
-            {!data.active && <button className="icon-button activity-quick-create" title="Новое занятие" aria-label="Новое занятие" disabled={busy} onClick={() => add('')}><Plus size={17} /></button>}
-          </div>
-          <div className="timer-actions">
-            {data.active ? <>
-              <button className="button primary" disabled={busy} onClick={() => run({ type: running ? 'pause' : 'resume' })}>{running ? <Pause size={17} /> : <Play size={17} />}{running ? 'Пауза' : 'Продолжить'}</button>
-              <button className="button secondary" disabled={busy} onClick={finish}><Square size={14} />Завершить</button>
-            </> : <button ref={startButton} className="button primary start" disabled={busy || !selected} onClick={() => selected && run({ type: 'start', activity: selected.id })}><Play size={17} fill="currentColor" />Начать сессию</button>}
-          </div>
-        </div>
-      </section>
-      <section className="panel progress-panel">
-        <div className="card-heading"><span className="card-icon"><Zap size={19} /></span><h2>Прогресс дня</h2></div>
-        <div className="progress-summary"><div><strong>{Math.floor(data.seconds / 60)}</strong><span> / {settings.minutes * 2} мин</span></div><span className="percentage">{percent}%</span></div>
-        <div className="progress-track" role="progressbar" aria-label="Прогресс дня" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: percent + '%' }} /><i /></div>
-        <div className="stages">
-          {[1, 2].map(stage => {
-            const done = data.seconds >= data.target * stage
-            const current = data.phase === stage
-            const Icon = done ? Check : stage === 1 ? Sun : Sunset
-            return <div className={'stage ' + (done ? 'done' : current ? 'current' : '')} key={stage}>
-              <span className="stage-icon"><Icon size={17} /></span><div><b>{stage === 1 ? 'Первый этап' : 'Второй этап'}</b><small>{clock(stage === 1 ? settings.first : settings.second)} · {settings.minutes} мин</small></div>
-              <span className="stage-state">{done ? 'Готово' : current ? 'Активен' : stage > data.phase ? 'Позже' : 'Не выполнен'}</span>
-            </div>
-          })}
-        </div>
-      </section>
+    <div className="heading">
+      <h1>Сегодня</h1>
+      <div className="today-date" title={'Начало дня в ' + clock(data.settings.first)}>
+        <CalendarDays size={17} /><time dateTime={data.date}>{todayFormat.format(dateOf(data.date))}</time>
+      </div>
     </div>
-    {goals.length > 0 && <details className="panel session-goals" key={selected?.id}>
-      <summary><Flag size={17} /><strong>Цели занятия</strong><span>{goals.length}</span><ChevronDown size={16} className="session-goals-chevron" /></summary>
-      <ul aria-label="Цели занятия" tabIndex={0}>{goals.map(goal => <li key={goal}>{goal}</li>)}</ul>
-    </details>}
-    {settings.gameBlocking && <section className={'panel unlock ' + (!data.locked && blockable ? 'unlocked' : '')}>
-      <span className="unlock-icon">{blockable && data.locked ? <LockKeyhole size={22} /> : blockable ? <ShieldCheck size={22} /> : <Gamepad2 size={22} />}</span>
-      <div><h2>{status}</h2><p>{!tracked ? 'Afterwork добавляет распознанные игры в список автоматически.' : !blockable ? 'Игровые сессии сохраняются в разделе «Игры».' : hasFailures ? 'Проверьте состояние отдельных файлов в разделе «Игры».' : data.locked ? 'До разблокировки осталось ' + Math.ceil(left / 60) + ' мин работы.' : unlockedDay ? 'Дневная цель выполнена. Игры доступны до ' + clock(settings.first) + '.' : 'Игры доступны до ' + clock(settings.second) + '. Второй этап можно выполнить заранее.'}</p></div>
-      <button className="button secondary unlock-button" onClick={games}>Мои игры <ArrowUpRight size={16} /></button>
-    </section>}
+    <section className="timer-panel" aria-label="Фокус-сессия">
+      <div className="activity-line">
+        {data.active ? <>
+          <ActivityMark activity={selected} />
+          <strong title={selected?.name}>{selected?.name}</strong>
+          <span className="timer-state" data-running={running}><i />{running ? 'Сессия идёт' : 'На паузе'}</span>
+        </> : <>
+          <ActivityPicker activities={data.activities} summaries={data.activitySummaries} selected={selected} disabled={busy} choose={select} create={add} />
+          <button className="icon-button activity-quick-create" title="Новое занятие" aria-label="Новое занятие" disabled={busy} onClick={() => add('')}><Plus size={19} /></button>
+        </>}
+      </div>
+      {/* Keep even sessions over 99 hours inside the dark part of the landscape. */}
+      <div className="digits" role="timer" aria-label={'Время: ' + time} style={{ fontSize: 74 / time.length + 'cqi' }}>
+        {time.split(':').map((value, index) => <span key={index}>{index > 0 && <i>:</i>}{value}</span>)}
+      </div>
+      <div className="timer-actions">
+        {data.active ? <>
+          <button className="button primary" disabled={busy} onClick={() => run({ type: running ? 'pause' : 'resume' })}>
+            {running ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}{running ? 'Пауза' : 'Продолжить'}
+          </button>
+          <button className="button secondary" disabled={busy} onClick={finish}><Square size={13} fill="currentColor" />Завершить</button>
+        </> : <button ref={startButton} className="button primary start" disabled={busy || !selected} onClick={() => selected && run({ type: 'start', activity: selected.id })}>
+          <Play size={16} fill="currentColor" />Начать сессию
+        </button>}
+        {goals.length > 0 && <button className="button see-goals" aria-haspopup="dialog" aria-label={'Цели занятия: ' + goals.length} title="Цели занятия" onClick={() => setViewGoals(true)}>
+          <Flag size={16} />{goals.length}
+        </button>}
+      </div>
+    </section>
+    <div className="day-overview">
+      <div className="day-plan">
+        <DailyProgress data={data} />
+        {data.settings.gameBlocking && <GameAccess data={data} open={games} />}
+      </div>
+      {data.settings.showPriorityGoals && <PriorityGoals goals={data.priorityGoals} activities={data.activities} busy={busy} sessionActive={!!data.active} manage={managePriorities}
+        prepare={activity => { select(activity); requestAnimationFrame(() => startButton.current?.focus()) }} />}
+    </div>
+    {viewGoals && <Dialog className="session-goals" label="Цели занятия" close={() => setViewGoals(false)}>
+      <div className="dialog-heading">
+        <ActivityMark activity={selected} big /><div><h2>Цели занятия</h2><p>{selected?.name}</p></div>
+        <button type="button" className="icon-button" aria-label="Закрыть" onClick={() => setViewGoals(false)}><X size={18} /></button>
+      </div>
+      <ul tabIndex={0}>{goals.map(goal => <li key={goal}><Flag size={15} />{goal}</li>)}</ul>
+    </Dialog>}
   </div>
 }
 
-function Preferences({ initial, save, busy, reportError, updates }: { initial: Settings; save: (settings: Settings) => void; busy: boolean; reportError: (error: string) => void; updates: ReactNode }) {
+function Preferences({ initial, save, busy, reportError, theme, updates }: {
+  initial: Settings; save: (settings: Settings) => void; busy: boolean; reportError: (error: string) => void
+  theme: ReturnType<typeof useTheme>; updates: ReactNode
+}) {
   const [first, setFirst] = useState(clock(initial.first))
   const [second, setSecond] = useState(clock(initial.second))
   const [minutes, setMinutes] = useState(String(initial.minutes))
@@ -384,28 +447,41 @@ function Preferences({ initial, save, busy, reportError, updates }: { initial: S
   const parse = (time: string) => { const [hours, mins] = time.split(':').map(Number); return hours * 60 + mins }
   const dirty = first !== clock(initial.first) || second !== clock(initial.second) || Number(minutes) !== initial.minutes
     || notifications !== initial.notifications || showPriorityGoals !== initial.showPriorityGoals || gameBlocking !== initial.gameBlocking
-  return <div className="page">
-    <Heading title="Настройки" subtitle="Настройте расписание и поведение Afterwork." />
-    <form className="preferences" onSubmit={event => { event.preventDefault(); save({ first: parse(first), second: parse(second), minutes: Number(minutes), notifications, showPriorityGoals, gameBlocking }) }}>
-      <section className="panel list-panel">
-        <div className="card-heading"><span className="card-icon"><Clock3 size={19} /></span><div><h2>Расписание</h2><p>С началом первого этапа начинается новый день.</p></div></div>
-        <div className="settings-grid">
-          <label className="field">Первый этап<input type="time" required value={first} onChange={event => setFirst(event.target.value)} /></label>
-          <label className="field">Второй этап<input type="time" required value={second} onChange={event => setSecond(event.target.value)} /></label>
-          <label className="field">Минут на этап<input required type="number" min={1} max={240} value={minutes} onChange={event => setMinutes(event.target.value)} /></label>
+  return <div className="page settings-page">
+    <div className="heading">
+      <h1>Настройки</h1>
+      <div className="form-footer">
+        <p role="status">{dirty ? 'Есть несохранённые изменения' : 'Настройки сохранены'}</p>
+        <button form="preferences" type="submit" className="button primary" disabled={busy || !dirty}><Check size={17} />Сохранить настройки</button>
+      </div>
+    </div>
+    <section className="settings-section">
+      <div className="card-heading"><Palette size={20} /><div><h2>Оформление</h2><p>Тема применяется сразу.</p></div></div>
+      <ThemePicker {...theme} />
+    </section>
+    <form id="preferences" onSubmit={event => {
+      event.preventDefault()
+      save({ first: parse(first), second: parse(second), minutes: Number(minutes), notifications, showPriorityGoals, gameBlocking })
+    }}>
+      <section className="settings-section">
+        <div className="card-heading"><Clock3 size={20} /><div><h2>Расписание</h2><p>Первый этап задаёт начало дня.</p></div></div>
+        <div>
+          <div className="settings-grid">
+            <label className="field">Первый этап<input type="time" required value={first} onChange={event => setFirst(event.target.value)} /></label>
+            <label className="field">Второй этап<input type="time" required value={second} onChange={event => setSecond(event.target.value)} /></label>
+            <label className="field">Минут на этап<input required type="number" min={1} max={240} value={minutes} onChange={event => setMinutes(event.target.value)} /></label>
+          </div>
+          <div className="setting-row"><div><b>Блокировка игр</b><p>Блокировать новые запуски до выполнения цели. Учёт времени работает и без блокировки.</p></div><Toggle label="Блокировка игр" value={gameBlocking} disabled={busy} change={() => setGameBlocking(!gameBlocking)} /></div>
         </div>
-        <div className="setting-row"><div><b>Блокировка игр</b><p>Блокировать новые запуски до выполнения цели. Учёт игрового времени работает и без блокировки.</p></div><Toggle label="Блокировка игр" value={gameBlocking} disabled={busy} change={() => setGameBlocking(!gameBlocking)} /></div>
       </section>
-      <section className="panel list-panel">
-        <div className="card-heading"><span className="card-icon"><Bell size={19} /></span><div><h2>В фоне</h2><p>Уведомления и вход в Windows</p></div></div>
-        <div className="setting-row"><div><b>Ежечасные напоминания</b><p>О дневной цели и о фокус-сессии, когда таймер наберёт 2 часа.</p></div><Toggle label="Ежечасные напоминания" value={notifications} change={() => setNotifications(!notifications)} /></div>
-        <div className="setting-row"><div><b>Автозапуск с Windows</b><p>Открывать Afterwork в трее при входе в систему.</p></div><Toggle label="Автозапуск с Windows" value={!!autostart} disabled={changing || autostart === null} change={() => void toggle()} /></div>
+      <section className="settings-section">
+        <div className="card-heading"><Bell size={20} /><h2>Приложение</h2></div>
+        <div>
+          <div className="setting-row"><div><b>Ближайшие цели</b><p>Показывать выбранные цели на главной.</p></div><Toggle label="Ближайшие цели" value={showPriorityGoals} disabled={busy} change={() => setShowPriorityGoals(!showPriorityGoals)} /></div>
+          <div className="setting-row"><div><b>Ежечасные напоминания</b><p>О дневной цели и о сессии, когда таймер наберёт 2 часа.</p></div><Toggle label="Ежечасные напоминания" value={notifications} change={() => setNotifications(!notifications)} /></div>
+          <div className="setting-row"><div><b>Автозапуск с Windows</b><p>Открывать Afterwork в трее при входе в систему.</p></div><Toggle label="Автозапуск с Windows" value={!!autostart} disabled={changing || autostart === null} change={() => void toggle()} /></div>
+        </div>
       </section>
-      <section className="panel list-panel">
-        <div className="card-heading"><span className="card-icon"><Pin size={19} /></span><div><h2>Главная</h2></div></div>
-        <div className="setting-row"><div><b>Ближайшие цели</b><p>Показывать выбранные цели на главной.</p></div><Toggle label="Ближайшие цели" value={showPriorityGoals} disabled={busy} change={() => setShowPriorityGoals(!showPriorityGoals)} /></div>
-      </section>
-      <div className="form-footer"><p role="status">{dirty ? 'Есть несохранённые изменения' : 'Настройки сохранены'}</p><button className={`button ${dirty ? 'primary' : 'secondary'}`} disabled={busy || !dirty}><Check size={17} />Сохранить настройки</button></div>
     </form>
     {updates}
   </div>

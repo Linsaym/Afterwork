@@ -1,0 +1,85 @@
+.today-date { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.today-date time:first-letter { text-transform: uppercase; }
+
+/* The left side of the print stays in shadow, including at the widest aspect ratio. */
+.timer-panel {
+  container-type: inline-size; position: relative; display: flex; flex-direction: column; justify-content: center;
+  aspect-ratio: 3; min-height: 322px; max-height: min(440px, 44vh); width: 100%; color: #fffaf1;
+  isolation: isolate; background: #092337; border-radius: 18px;
+}
+.timer-panel::before, .timer-panel::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background-position: center 53%; background-size: cover;
+  box-shadow: inset 0 0 0 1px #ffffff0f;
+}
+.timer-panel::before {
+  background-image: linear-gradient(90deg, #061d3080, #061d308c 37%, #061d3073 45%, transparent 54%), var(--dusk);
+}
+.timer-panel::after {
+  background-image: linear-gradient(90deg, #03162761 37%, #03162754 45%, transparent 56%), var(--night);
+  opacity: 0;
+}
+.theme-motion .timer-panel::after { transition: opacity .55s ease-in-out; }
+[data-theme=dark] .timer-panel::after { opacity: 1; }
+.timer-panel > * { margin-left: 5.3%; }
+.activity-line, .timer-actions, .timer-state { display: flex; align-items: center; gap: 10px; }
+.activity-line { width: 38%; min-height: 43px; }
+.activity-line > strong { min-width: 0; font-size: clamp(17px, 1.85cqi, 22px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity-line > .activity-mark, .picker-trigger .activity-mark { background: #ffffff19; color: color-mix(in srgb, var(--activity-color), white 57%); }
+.timer-state { gap: 7px; color: #f5eadd; font-size: 13px; white-space: nowrap; padding-left: 15px; margin-left: 5px; border-left: 1px solid #ffffff47; }
+.timer-state i { width: 7px; height: 7px; border-radius: 50%; background: #ffd58b; }
+.timer-state[data-running=true] i { background: var(--timer-action); }
+.digits {
+  display: flex; align-items: baseline; margin-block: 1.5cqi 2.45cqi; line-height: 1.08; font-weight: 530;
+  letter-spacing: -.06em; font-variant-numeric: tabular-nums; text-indent: -.04em;
+}
+.digits i { display: inline-block; vertical-align: .085em; margin: 0 .11em; font-size: .79em; font-weight: 450; font-style: normal; color: #f0ede6cf; }
+.timer-actions .button { min-height: 47px; font-size: 14px; padding-inline: 20px; border-radius: 9px; }
+.timer-panel .button.primary { min-width: 132px; border-color: transparent; background: var(--timer-action); color: #101f28; font-weight: 700; }
+.timer-panel .button.primary:hover:enabled { background: var(--timer-hover); border-color: transparent; }
+.timer-panel .button.start { min-width: 202px; }
+.timer-panel .button.start:disabled { background: var(--timer-disabled); opacity: .76; }
+.timer-panel .button.secondary, .timer-panel .button.see-goals, .activity-quick-create, .picker-trigger {
+  color: #fffaf1; background: #132d41d1; border: 1px solid #ffffff4d;
+}
+.timer-panel .button.secondary:hover:enabled, .timer-panel .button.see-goals:hover:enabled, .activity-quick-create:hover:enabled,
+.picker-trigger:hover:enabled, .picker-trigger[aria-expanded=true] { color: white; background: #254157; border-color: #ffffff98; }
+.timer-panel .button.see-goals { padding-inline: 13px; }
+.timer-actions button:focus-visible, .activity-quick-create:focus-visible, .picker-trigger:focus-visible { outline-color: #ffae73; }
+.session-goals ul { max-height: 50vh; overflow: auto; }
+.session-goals li { display: flex; gap: 12px; align-items: baseline; border-top: 1px solid var(--line); padding-block: 12px; overflow-wrap: anywhere; }
+.session-goals li svg { color: var(--accent); align-self: flex-start; margin-top: 3px; }
+
+.day-overview {
+  --column-gap: clamp(26px, 2.7vw, 46px);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: clamp(28px, 4.5vh, 60px);
+}
+.day-plan { padding-right: var(--column-gap); }
+.day-plan:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--column-gap) * 2); padding: 0; }
+.day-plan:only-child .daily-progress:only-child { grid-column: 1 / -1; }
+.day-plan:only-child .game-access { align-self: center; margin: 0; border-top: 0; padding-block: 20px; }
+.daily-progress h2, .priority-header h2 { font-size: 21px; line-height: 30px; }
+.progress-summary { display: flex; justify-content: space-between; align-items: baseline; margin-block: 15px 11px; color: var(--muted); }
+.progress-summary strong { font: 730 32px/1.2 var(--display); letter-spacing: -.045em; color: var(--ink); margin-right: 2px; }
+.progress-summary > span { font-size: 16px; font-weight: 680; color: var(--accent); }
+.day-meter, .stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.day-meter > div { height: 25px; background: var(--meter); mask: linear-gradient(to right, #000 calc(100% - 2px), transparent 0) 0 0 / 4% 100% repeat-x; }
+.day-meter span { display: block; height: 100%; background: var(--sun); transition: width .25s ease; }
+.stages { margin-top: 14px; }
+.stage { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.stage > svg { color: var(--muted); }
+.stage.current > svg, .stage.current .stage-state { color: var(--accent); }
+.stage small, .game-access small { display: block; margin-top: 4px; color: var(--muted); }
+.stage-state { margin: 1px 0 0 auto; color: var(--subtle); font-size: 12px; text-align: right; }
+.stage.done .stage-state { color: var(--green); }
+.game-access {
+  margin-top: 24px; padding: 20px 0 4px; width: 100%; border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: 14px; text-align: left;
+}
+.game-access > svg:first-child { margin-left: 2px; color: var(--muted); }
+.game-access[data-state=available] > svg:first-child { color: var(--green); }
+.game-access[data-state=error] > svg:first-child { color: var(--red); }
+.game-access > svg:last-child { color: var(--muted); margin-left: auto; transition: transform .15s; }
+.game-access:hover b, .game-access:hover > svg:last-child { color: var(--accent); }
+.game-access:hover > svg:last-child { transform: translateX(3px); }
+.game-access small { font-size: 13px; }

@@ -21,13 +21,17 @@ use std::{
     fs::{self, File, OpenOptions},
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     time::Duration,
 };
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::PageLoadEvent,
     AppHandle, Manager, State, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt;
@@ -727,7 +731,19 @@ fn worker(app: AppHandle) {
 }
 
 fn main() {
+    let show_on_load = AtomicBool::new(!std::env::args_os().any(|arg| arg == "--background"));
     tauri::Builder::default()
+        // Wait for the saved palette before revealing the window. Reloads must not
+        // reopen a window the user has since hidden in the tray.
+        .on_page_load(move |webview, payload| {
+            if webview.label() == "main"
+                && matches!(payload.event(), PageLoadEvent::Finished)
+                && payload.url().scheme() != "about"
+                && show_on_load.swap(false, Ordering::Relaxed)
+            {
+                show(webview.app_handle());
+            }
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -806,9 +822,6 @@ fn main() {
                 std::thread::spawn(move || game_tracking::track(handle));
                 let handle = app.handle().clone();
                 std::thread::spawn(move || game_icons::worker(handle));
-            }
-            if !std::env::args_os().any(|arg| arg == "--background") {
-                show(app.handle());
             }
             updates::start_check(app.handle());
             Ok(())

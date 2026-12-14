@@ -1,0 +1,124 @@
+:root {
+  color-scheme: light;
+  --paper: #faf9f6;
+  --surface: #fff;
+  --sidebar: #efefea;
+  --ink: #162d3e;
+  --muted: #596973;
+  --subtle: #637078;
+  --nav-ink: #4a5b65;
+  --line: #dfdfd9;
+  --edge: #cdcfcb;
+  --edge-hover: #a4afaf;
+  --wash: #f0f1ee;
+  --hover: #162d3e0c;
+  --selected: #fff;
+  --accent: #c4471a;
+  --sun: #f56c34;
+  --peach: #fce9dc;
+  --green: #23755b;
+  --green-wash: #e8f4ee;
+  --red: #b03028;
+  --red-wash: #fff0ef;
+  --primary: var(--ink);
+  --primary-hover: #274b62;
+  --danger-hover: #8d2923;
+  --on-color: #fff;
+  --chart: #35566d;
+  --meter: #dfe1dd;
+  --timer-action: #ff8047;
+  --timer-hover: #ff9963;
+  --timer-disabled: #ffd0a6;
+  --shadow: 0 14px 36px #152c3e1a, 0 2px 6px #152c3e0c;
+  --backdrop: #0e233665;
+  --dusk: url('./dusk.webp');
+  --night: url('./night.webp');
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --paper: #101b25;
+  --surface: #182834;
+  --sidebar: #0c1620;
+  --ink: #f4f0e7;
+  --muted: #b6c4ce;
+  --subtle: #a0b2c0;
+  --nav-ink: #bbcbd6;
+  --line: #2f424f;
+  --edge: #435967;
+  --edge-hover: #738b99;
+  --wash: #233744;
+  --hover: #b3d4f014;
+  --selected: #2c4354;
+  --accent: #ffbb75;
+  --sun: #ffae5b;
+  --peach: #453126;
+  --green: #8fdac1;
+  --green-wash: #203d3b;
+  --red: #ffa49a;
+  --red-wash: #482d31;
+  --primary: #ffb567;
+  --primary-hover: #ffcb92;
+  --danger-hover: #ffc1ba;
+  --on-color: #10202d;
+  --chart: #91bbd7;
+  --meter: #354a59;
+  --timer-action: #ffb567;
+  --timer-hover: #ffcb92;
+  --timer-disabled: #edc79d;
+  --shadow: 0 14px 36px #0209115c, 0 2px 6px #02091138;
+  --backdrop: #030b13ad;
+}
+
+/* Enable palette transitions only after the initial theme has been resolved. */
+:root.theme-motion, .theme-motion :where(
+  .sidebar, .panel, .activity-directory-header, .activity-columns, .activity-tabs, .activity-search,
+  .awards-page .award-filters, .award-grid, .award-card, .settings-page .heading, .settings-section,
+  .theme-switch, .theme-options label, .field input, .setting-row, .priority-panel, .day-meter > div
+) {
+  transition: background-color .2s ease, color .18s ease, border-color .2s ease;
+}
+
+/* One native radio group per location keeps arrow-key selection and focus in sync. */
+.theme-switch, .theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.theme-switch { margin: auto 5px 10px; padding: 4px; background: var(--hover); border-radius: 12px; }
+.theme-switch label, .theme-options label { position: relative; cursor: pointer; }
+.theme-switch input, .theme-options input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer;
+}
+.theme-switch label {
+  display: grid; place-items: center; height: 33px; border-radius: 8px; color: var(--muted);
+  transition: color .16s, background-color .16s, box-shadow .16s;
+}
+.theme-switch label:hover { color: var(--ink); }
+.theme-switch label:has(:checked) {
+  color: var(--accent); background: var(--selected); box-shadow: 0 1px 3px #0f233520;
+}
+.theme-switch label:has(:focus-visible), .theme-options label:has(:focus-visible) {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+.theme-options { gap: 14px; }
+.theme-options label {
+  display: flex; flex-direction: column; min-width: 0; border-radius: 11px; background: var(--surface);
+  border: 1px solid var(--edge);
+}
+.theme-options label:hover { border-color: var(--edge-hover); }
+.theme-options label:has(:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-sample {
+  display: grid; aspect-ratio: 3; border-radius: 10px 10px 0 0;
+  background: var(--dusk) right 53% / 167% auto no-repeat;
+}
+[data-choice=dark] .theme-sample { background-image: var(--night); }
+[data-choice=system] .theme-sample::before {
+  content: ''; border-radius: inherit; background: inherit; background-image: var(--night);
+  clip-path: polygon(55% 0, 100% 0, 100% 100%, 41% 100%);
+}
+.theme-label { display: flex; align-items: center; gap: 8px; padding: 11px 12px; font-size: 13px; font-weight: 580; }
+.theme-check {
+  display: grid; place-items: center; margin-left: auto; width: 18px; height: 18px;
+  color: transparent; border-radius: 50%; border: 1px solid var(--edge-hover);
+}
+.theme-options label:has(:checked) .theme-check {
+  color: var(--on-color); border-color: var(--accent); background: var(--accent);
+}

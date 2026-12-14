@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { desktop } from './desktop'
 import { HistoryNavigation, useHistoryQuery } from './history'
-import { BarChart3, Check, Ellipsis, EyeOff, Gamepad2, History, ImagePlus, Plus, ScanLine, Search, ShieldCheck, Trash2 } from 'lucide-react'
+import { BarChart3, Check, Ellipsis, EyeOff, Gamepad2, ImagePlus, LockKeyhole, Plus, ScanLine, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import { canBlockGame, duration, type Game, type GameIconStatus, type Snapshot } from './types'
 
 const periods = [{ key: 'day', label: 'День' }, { key: 'week', label: 'Неделя' }, { key: 'month', label: 'Месяц' }, { key: 'all', label: 'Всё время' }] as const
@@ -146,28 +146,40 @@ export function Games({ data, busy, add, remove, exclude, editIcon }: { data: Sn
   const visiblePage = Math.min(catalogPage, Math.max(0, Math.ceil(visibleGames.length / 50) - 1))
 
   return <div className="page game-page">
-    <div className="heading"><div><h1>Игры</h1><p>Распознанные игры, время и история сессий.</p></div><button className="button secondary" onClick={add} disabled={busy}><Plus size={16} />Добавить вручную</button></div>
+    <div className="heading"><h1>Игры</h1><button className="button primary" onClick={add} disabled={busy}><Plus size={16} />Добавить вручную</button></div>
     <section className="panel list-panel game-report" ref={chart} aria-label="Игровое время" tabIndex={-1}>
       <div className="game-report-head">
-        <div className="card-heading">{selectedGame ? <GameIcon path={selectedGame.path} status={data.gameIcons?.[selectedGame.path]} /> : <span className="card-icon"><BarChart3 size={19} /></span>}<div><h2>Игровое время</h2><p title={selectedGame?.name}>{selectedGame?.name ?? 'Все игры'}</p></div></div>
+        <div className="card-heading">
+          {selectedGame && <GameIcon path={selectedGame.path} status={data.gameIcons?.[selectedGame.path]} />}
+          <h2 title={selectedGame?.name}>{selectedGame?.name ?? 'Игровое время'}</h2>
+          {selectedGame && <button className="icon-button" aria-label="Показать все игры" title="Показать все игры" onClick={() => { setSelected(undefined); setHistoryPage(0) }}><X size={17} /></button>}
+        </div>
         <div className="activity-tabs" role="group" aria-label="Период статистики">{periods.map(item => <button type="button" key={item.key} aria-pressed={period === item.key} onClick={() => { setPeriod(item.key); setHistoryPage(0) }}>{item.label}</button>)}</div>
       </div>
-      <div className="game-report-number"><strong>{duration(seconds)}</strong>{selectedGame && <button className="button secondary" onClick={() => { setSelected(undefined); setHistoryPage(0) }}>Показать все игры</button>}</div>
-      {!report ? <p className="empty-inline">{result?.error ?? 'Загрузка игрового времени…'}</p> : seconds === 0 ? <p className="chart-empty">За выбранный период нет игрового времени.</p> : <div className="game-chart" role="list" aria-label="Игровое время по периодам">
-        {ranges.map(({ start, label }, index) => {
-          const seconds = report.buckets[index] ?? 0
-          return <div className="game-bar-column" role="listitem" key={start} aria-label={label + ': ' + duration(seconds)} title={label + ' · ' + duration(seconds)}>
-            <div className="game-bar-track"><span style={{ height: seconds ? Math.max(3, (seconds / max) * 100) + '%' : '0%' }} /></div><small>{label}</small>
-          </div>
-        })}
-      </div>}
+      <div className="game-report-body">
+        <div className="game-report-number">
+          <strong className="chart-total">{report ? duration(seconds) : '—'}</strong>
+          <small>{period === 'day' ? 'Сегодня' : period === 'week' ? 'За последние 7 дней' : period === 'month' ? 'За последние 30 дней' : 'За всё время'}</small>
+        </div>
+        {!report ? <p className="empty-inline">{result?.error ?? 'Загрузка игрового времени…'}</p> : seconds === 0 ? <p className="chart-empty">За выбранный период нет игрового времени.</p> : <div className="game-chart" role="list" aria-label="Игровое время по периодам">
+          {ranges.map(({ start, label }, index) => {
+            const seconds = report.buckets[index] ?? 0
+            return <div className="game-bar-column" role="listitem" key={start} aria-label={label + ': ' + duration(seconds)} title={label + ' · ' + duration(seconds)}>
+              <div className="game-bar-track"><span style={{ height: seconds ? Math.max(3, (seconds / max) * 100) + '%' : '0%' }} /></div><small>{label}</small>
+            </div>
+          })}
+        </div>}
+      </div>
     </section>
     <section className="panel list-panel detected-games">
       <div className="game-report-head">
-        <div className="card-heading"><span className="card-icon"><Gamepad2 size={19} /></span><div><h2>Мои игры</h2><p>{data.games.length - excludedCount} отслеживается{data.settings.gameBlocking && ` · ${data.blockedCount} заблокировано`}</p></div></div>
-        <div className="activity-tabs" role="group" aria-label="Список игр"><button type="button" aria-pressed={!showExcluded} onClick={() => { setShowExcluded(false); setQuery(''); setCatalogPage(0) }}>Активные</button><button type="button" aria-pressed={showExcluded} onClick={() => { setShowExcluded(true); setQuery(''); setCatalogPage(0) }}>Исключения <small>{excludedCount}</small></button></div>
+        <h2>Мои игры</h2>
+        {data.settings.gameBlocking && <span className="blocked-count"><LockKeyhole size={15} />Заблокировано игр · {data.blockedCount}</span>}
       </div>
-      {games.length > 0 && <label className="activity-search game-search"><Search size={16} /><input aria-label="Поиск игр" placeholder="Поиск по названию…" value={query} onChange={event => { setQuery(event.target.value); setCatalogPage(0) }} /></label>}
+      <div className="catalog-tools">
+        <div className="activity-tabs" role="group" aria-label="Список игр"><button type="button" aria-pressed={!showExcluded} onClick={() => { setShowExcluded(false); setQuery(''); setCatalogPage(0) }}>Активные <small>{data.games.length - excludedCount}</small></button><button type="button" aria-pressed={showExcluded} onClick={() => { setShowExcluded(true); setQuery(''); setCatalogPage(0) }}>Исключения <small>{excludedCount}</small></button></div>
+        {games.length > 0 && <label className="activity-search game-search"><Search size={16} /><input aria-label="Поиск игр" placeholder="Поиск игр…" value={query} onChange={event => { setQuery(event.target.value); setCatalogPage(0) }} /></label>}
+      </div>
       {visibleGames.length ? <div className="tracked-list">{visibleGames.slice(visiblePage * 50, (visiblePage + 1) * 50).map(game => {
         const summary = totals?.[game.path]
         const playing = data.runningGames.includes(game.path)
@@ -186,6 +198,7 @@ export function Games({ data, busy, add, remove, exclude, editIcon }: { data: Sn
           </button>
           <div className="tracked-meta"><b>{duration(summary?.seconds ?? 0)}</b><small>{playing ? 'Сессия идёт' : summary ? dateTime.format(summary.latest * 1000) : 'Сессий пока нет'}</small></div>
           <span className={'game-lock-label' + (failure ? ' error' : '')}>
+            {blocked && !trackingOnly && !failure && <LockKeyhole size={13} />}
             {game.excluded ? 'Исключена' : trackingOnly || !data.settings.gameBlocking ? 'Только учёт времени' : blocked ? failure ? 'Блокировка неполная' : 'Заблокирована' : 'Доступна'}
             {failure && <small>{failure}</small>}
           </span>
@@ -195,7 +208,7 @@ export function Games({ data, busy, add, remove, exclude, editIcon }: { data: Sn
       <HistoryNavigation page={visiblePage} more={(visiblePage + 1) * 50 < visibleGames.length} change={setCatalogPage} nextLabel="Ещё игры" />
     </section>
     <section className="panel list-panel game-session-list">
-      <div className="card-heading"><span className="card-icon"><History size={19} /></span><div><h2>История игр</h2><p>Сессии за выбранный период</p></div></div>
+      <div className="card-heading"><div><h2>История игр</h2><p title={selectedGame?.name}>{selectedGame?.name ?? 'Все игры'} · {periods.find(item => item.key === period)?.label}</p></div></div>
       {report?.sessions.length ? <div className="history-list">{report.sessions.map(session => <div className="history-row" key={session.id}>
         <div className="game-history-label"><GameIcon path={session.game} status={data.gameIcons?.[session.game]} /><div><b>{gamesByPath.get(session.game) ?? sessionName(session.game)}</b><small>{dateTime.format(session.start * 1000)}</small></div></div><span>{duration(session.end - session.start)}</span>
       </div>)}</div> : <p className="empty-inline">{result?.error ?? (report ? 'За этот период нет игровых сессий.' : 'Загрузка истории…')}</p>}

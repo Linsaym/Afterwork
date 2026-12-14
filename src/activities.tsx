@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Form
 import { HistoryNavigation } from './history'
 import {
   Archive, BookOpen, Brain, BriefcaseBusiness, Check, ChevronDown, CodeXml, Dumbbell, Heart,
-  Flag, Languages, Layers, Music, Palette, Pencil, Plus, RotateCcw, Search, Sparkles, Target, Trash2, X,
+  Flag, Languages, Layers, Music, Palette, Pencil, Pin, Plus, RotateCcw, Search, Sparkles, Target, Trash2, X,
 } from 'lucide-react'
 import { duration, type Activity, type ActivityDetails, type ActivityIcon, type ActivityColor, type ActivitySummaries, type GoalRename } from './types'
 
@@ -130,7 +130,7 @@ export function ActivityPicker({ activities, summaries, selected, disabled, choo
     <button type="button" ref={trigger} className="picker-trigger" aria-label={selected ? 'Занятие: ' + selected.name : 'Выберите занятие'} aria-expanded={visible} aria-haspopup="listbox" aria-controls={visible ? listId : undefined}
       disabled={disabled} onClick={() => visible ? closePicker() : openPicker()}
       onKeyDown={event => { if (event.key === 'ArrowDown' && !visible) { event.preventDefault(); openPicker() } }}>
-      <ActivityMark activity={selected} /><span title={selected?.name}>{selected?.name ?? 'Выберите занятие'}</span><ChevronDown size={15} className="picker-chevron" />
+      {selected ? <ActivityMark activity={selected} /> : <Layers size={17} />}<span title={selected?.name}>{selected?.name ?? 'Выберите занятие'}</span><ChevronDown size={16} className="picker-chevron" />
     </button>
     {visible && <div className="picker-popover" ref={popover}>
       <label className="activity-search picker-search"><Search size={16} /><input ref={search} role="combobox" aria-label="Поиск занятий" aria-autocomplete="list" aria-expanded="true" aria-controls={listId} aria-activedescendant={pointed ? optionId(pointed.id) : undefined}
@@ -288,9 +288,10 @@ function ActivityGoalSummary({ goals }: { goals: string[] }) {
   </details>
 }
 
-export function Activities({ activities, summaries, busy, create, edit, archive }: {
+export function Activities({ activities, summaries, busy, create, edit, archive, managePriorities }: {
   activities: Activity[]; summaries: ActivitySummaries; busy: boolean
   create: () => void; edit: (activity: Activity) => void; archive: (activity: Activity) => void
+  managePriorities: (trigger: HTMLButtonElement) => void
 }) {
   const [archived, setArchived] = useState(false)
   const [query, setQuery] = useState('')
@@ -301,7 +302,13 @@ export function Activities({ activities, summaries, busy, create, edit, archive 
     .sort((a, b) => byName.compare(a.name, b.name)), [activities, archived, query])
   const currentPage = Math.min(page, Math.max(0, Math.ceil(visible.length / 50) - 1))
   return <div className="page activities-page">
-    <div className="heading"><div><h1>Занятия</h1><p>Выберите, чему уделяете время, и настройте список занятий.</p></div><button className="button primary" onClick={create} disabled={busy}><Plus size={17} />Новое занятие</button></div>
+    <div className="heading">
+      <h1>Занятия</h1>
+      <div className="heading-actions">
+        <button className="button" disabled={busy} onClick={event => managePriorities(event.currentTarget)}><Pin size={16} />Ближайшие цели</button>
+        <button className="button primary" onClick={create} disabled={busy}><Plus size={17} />Новое занятие</button>
+      </div>
+    </div>
     <section className="panel activity-directory" aria-label="Список занятий">
       <div className="activity-directory-header">
         <div className="activity-toolbar">
@@ -311,7 +318,7 @@ export function Activities({ activities, summaries, busy, create, edit, archive 
           </div>
           <label className="activity-search"><Search size={16} /><input ref={search} aria-label="Поиск по названию" placeholder="Поиск по названию…" value={query} onChange={event => { setQuery(event.target.value); setPage(0) }} />{query && <button type="button" title="Очистить поиск" aria-label="Очистить поиск" onClick={() => { setQuery(''); setPage(0); search.current?.focus() }}><X size={15} /></button>}</label>
         </div>
-        {visible.length > 0 && <div className="activity-grid activity-columns" aria-hidden="true"><span>ЗАНЯТИЕ</span><span>ВСЁ ВРЕМЯ</span><span>ПОСЛЕДНЯЯ АКТИВНОСТЬ</span><span /></div>}
+        {visible.length > 0 && <div className="activity-grid activity-columns" aria-hidden="true"><span>Занятие</span><span>Всё время</span><span>Последняя активность</span><span /></div>}
       </div>
       {visible.length > 0 ?
         <ul className="activity-rows">

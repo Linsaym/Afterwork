@@ -11,29 +11,27 @@ export function PriorityGoals({ goals, activities, busy, sessionActive, manage, 
   manage: (trigger: HTMLButtonElement) => void; prepare: (activity: number) => void
 }) {
   const canChoose = activities.some(hasGoals)
-  return <section className="panel priority-panel" aria-labelledby="priority-heading">
+  return <section className="priority-panel" aria-labelledby="priority-heading">
     <div className="priority-header">
-      <div className="card-heading">
-        <span className="card-icon"><Pin size={18} aria-hidden="true" /></span>
-        <div>
-          <h2 id="priority-heading">Ближайшие цели</h2>
-          {!goals.length && <p>{canChoose ? 'Выберите до трёх целей из своих занятий.' : 'Добавьте цель к занятию, чтобы видеть её здесь.'}</p>}
-        </div>
-      </div>
-      <button className={goals.length ? 'button secondary priority-manage' : 'button primary'}
-        disabled={busy} onClick={event => manage(event.currentTarget)}>{goals.length ? 'Изменить' : <><Plus size={16} />{canChoose ? 'Выбрать цели' : 'Добавить первую цель'}</>}</button>
+      <h2 id="priority-heading">Ближайшие цели</h2>
+      {goals.length > 0 && <button className="text-button" disabled={busy} onClick={event => manage(event.currentTarget)}>Изменить</button>}
     </div>
-    {goals.length > 0 && <ol className="priority-cards" data-count={goals.length}>
+    {!goals.length ? <div className="priority-empty">
+      <p>{canChoose ? 'Закрепите до трёх целей из любых занятий.' : 'Добавьте цель к занятию, чтобы видеть её здесь.'}</p>
+      <button className="button" disabled={busy} onClick={event => manage(event.currentTarget)}>
+        <Plus size={16} />{canChoose ? 'Выбрать цели' : 'Добавить первую цель'}
+      </button>
+    </div> : <ol className="priority-list">
       {goals.map((goal, index) => {
         const activity = activities.find(item => item.id === goal.activity)
-        return <li key={keyOf(goal)} className="priority-card">
-          <div className="priority-card-meta">
-            <span className="priority-rank" aria-label={'Приоритет ' + (index + 1)}>{index + 1}</span>
-            <span className="priority-activity"><ActivityMark activity={activity} /><span>{activity?.name}</span></span>
+        return <li key={keyOf(goal)}>
+          <span className="priority-rank" aria-label={'Приоритет ' + (index + 1)}>0{index + 1}</span>
+          <div>
+            <strong>{goal.goal}</strong>
+            <span className="priority-activity"><ActivityMark activity={activity} />{activity?.name}</span>
           </div>
-          <strong>{goal.goal}</strong>
-          {!sessionActive && <button className="priority-prepare" disabled={busy} onClick={() => prepare(goal.activity)}
-            aria-label={'Подготовить сессию для цели «' + goal.goal + '»'}>Подготовить сессию <ArrowRight size={14} /></button>}
+          {!sessionActive && <button className="icon-button priority-prepare" disabled={busy} onClick={() => prepare(goal.activity)}
+            title="Подготовить сессию" aria-label={'Подготовить сессию для цели «' + goal.goal + '»'}><ArrowRight size={17} /></button>}
         </li>
       })}
     </ol>}
